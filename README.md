@@ -4,6 +4,18 @@ An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre 
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
+## If the iPhone does not connect
+
+If the app stays on "iPhone: waiting", or the car shows a CarPlay connection error, the car's own CarPlay may be taking the iPhone first. These steps helped a user with a V60 (MY2020, IHU 3.2):
+
+1. In the car's settings, turn off the automatic start of Apple CarPlay.
+2. Plug the iPhone in and open the car's own CarPlay by hand once.
+3. Unplug the iPhone.
+4. Open SensusCarPlay and tap **Connect**.
+5. Only now plug the iPhone in again.
+
+This is a workaround and may not help in every car. If it does not, please [open an issue](https://github.com/klusekP/SensusCarPlay-Source/issues) with your car's model and year, IHU version, iOS version and the report from **Settings > Test > Save to USB**.
+
 ## 1.0.16-beta • Tidying up touch and the wireless test
 
 - **Two fingers on the map work in the car.** A finger that is on the screen while the iPhone disconnects is no longer still down for the next connection.
