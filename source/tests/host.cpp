@@ -28,16 +28,24 @@ unsigned sign(const u8 d[20],u8 *to,unsigned room) {
     const std::string s=slurp(dir+"/sig"); if(s.size()>room) return 0; memcpy(to,s.data(),s.size()); return (unsigned)s.size();
 }
 }
-int main(int,char **a) {
+int main(int c,char **a) {
     static check::Status s; signal(SIGPIPE,SIG_IGN);
     dir=a[1];
+    if(c>3) {
+        const unsigned scale=(unsigned)atoi(a[3]);
+        session::setDisplaySize(((748*scale+100)/200)*2,((856*scale+100)/200)*2);
+    }
+    if(c>4) session::showManeuvers=atoi(a[4])!=0;
+    if(c>5) session::speedLimit=(unsigned)atoi(a[5]);
+    if(c>6) session::showCompass=atoi(a[6])!=0;
+    if(c>7) session::setFrameRate((unsigned)atoi(a[7]));
     sock::four=getenv("FOUR")!=0;
     if(!pairing::begin() || !session::openDoors()) return 2;
     shared::area=new shared::Area(); shared::clear();
     session::begin(s);
     printf("port %u\n",session::port[0]); fflush(stdout);
     const unsigned begun=GetTickCount();
-    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20); if(s.main && !shared::area->fingers) { for(unsigned v:{100u|200u<<10|1u<<20,300u|500u<<10|3u<<20,310u|510u<<10|3u<<20,310u|510u<<10,120u|220u<<10|1u<<20,600u|400u<<10|1u<<20|1u<<23}) shared::touch(v); shared::area->wantMain=1; for(unsigned k:{3u,4u,5u}) shared::press(k); } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; session::patience=700; }  static unsigned since_; if(a.taken==1 && !a.returned) { if(!since_) since_=GetTickCount(); if(GetTickCount()-since_>300) a.returned=1; } if(a.returned==1 && a.taken==1 && session::sound_==session::Theirs) a.taken=2; if(a.taken==2 && session::sound_==session::Taken) { a.taken=3; shared::press(3); } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
+    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20); if(s.main && !shared::area->fingers) { auto touch=[](unsigned x,unsigned y,unsigned bits,unsigned id) { return x|(y<<11)|(bits<<22)|(id<<24); }; for(unsigned v:{touch(100,200,1,0),touch(300,500,3,0),touch(310,510,3,0),touch(310,510,0,0),touch(120,220,1,0),touch(600,400,1,1)}) shared::touch(v); shared::area->wantMain=1; for(unsigned k:{3u,4u,5u}) shared::press(k); } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; session::patience=700; }  static unsigned since_; if(a.taken==1 && !a.returned) { if(!since_) since_=GetTickCount(); if(GetTickCount()-since_>300) a.returned=1; } if(a.returned==1 && a.taken==1 && session::sound_==session::Theirs) a.taken=2; if(a.taken==2 && session::sound_==session::Taken) { a.taken=3; shared::press(3); } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
     session::finish();
     std::ofstream(dir+"/sound",std::ios::binary).write((const char*)shared::area->sound[0].data,7680);
     // What the two decoders would be given

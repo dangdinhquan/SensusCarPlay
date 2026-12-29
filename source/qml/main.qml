@@ -12,6 +12,14 @@ Item {
     property string version: "1.0.14 beta"
     property int activePane: 0
     property int nativeHost: 0
+    property int carplaySize: 100
+    property int screenWidth: 748
+    property int screenHeight: 856
+    property int frameRate: 30
+    property bool showManeuvers: true
+    property bool showSpeedLimit: true
+    property bool showCompass: false
+    property int settingsError: 0
     property int running: 0
     property int ms: 0
     property int step: 0
@@ -280,11 +288,81 @@ Item {
             }
             Text {
                 objectName: "explain"
-                x: 22; y: 120; width: parent.width-44; wrapMode: Text.WordWrap; font.pixelSize: 24; color: autoFailed ? warning : secondary
+                x: 22; y: 120; width: parent.width-44; height: 150; wrapMode: Text.WordWrap; font.pixelSize: 24; color: autoFailed ? warning : secondary
                 text: autoFailed===2 ? "It went off by itself: the app did not open the last two times it was started with the car. You can turn it on again." :
                           autoFailed ? "The setting could not be changed. Close the app, open it and try again." :
                           autoStart ? "On (experimental). SensusCarPlay gets ready about a minute after the car is started. After the next start, open the app once: only then does it stay on. If the app does not open, restart the car once more, or plug in a USB stick with a file named SensusCarPlay-off." :
                                       "Off. Experimental: turn it on to have CarPlay open by itself when you plug in the iPhone."
+            }
+            Rectangle {
+                x: 0; y: 284; width: parent.width; height: 88; radius: 24; color: surface
+                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 27; color: "white"; text: "CarPlay size" }
+                Row {
+                    anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                    Repeater {
+                        model: [100,120,150]
+                        Rectangle {
+                            width: 96; height: 60; radius: 16
+                            color: carplaySize===modelData ? "#444449" : sizeTap.pressed ? "#303034" : "#29292d"
+                            Text { anchors.centerIn: parent; font.pixelSize: 22; font.bold: carplaySize===modelData; color: "white"; text: modelData+"%" }
+                            MouseArea { id: sizeTap; anchors.fill: parent; onClicked: root.probe(11+index) }
+                        }
+                    }
+                }
+            }
+            Text {
+                x: 22; y: 378; width: parent.width-44; font.pixelSize: 19; color: settingsError ? warning : secondary
+                text: settingsError ? "Could not save settings. Check available storage." : "Resolution "+screenWidth+" × "+screenHeight+"; applies to the next CarPlay connection."
+            }
+            Rectangle {
+                x: 0; y: 410; width: parent.width; height: 82; radius: 24; color: surface
+                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 27; color: "white"; text: "Speed limit on DIM" }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter
+                    width: 98; height: 56; radius: 28; color: showSpeedLimit ? "#30c85a" : "#525257"
+                    Rectangle { x: showSpeedLimit ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
+                    MouseArea { anchors.fill: parent; anchors.margins: -18; onClicked: root.probe(15) }
+                }
+            }
+            Rectangle {
+                x: 0; y: 500; width: parent.width; height: 82; radius: 24; color: surface
+                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 27; color: "white"; text: "Compass on DIM" }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter
+                    width: 98; height: 56; radius: 28; color: showCompass ? "#30c85a" : "#525257"
+                    Rectangle { x: showCompass ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
+                    MouseArea { anchors.fill: parent; anchors.margins: -18; onClicked: root.probe(16) }
+                }
+            }
+            Rectangle {
+                x: 0; y: 590; width: parent.width; height: 82; radius: 24; color: surface
+                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 27; color: "white"; text: "Turn card on DIM" }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter
+                    width: 98; height: 56; radius: 28; color: showManeuvers ? "#30c85a" : "#525257"
+                    Rectangle { x: showManeuvers ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
+                    MouseArea { anchors.fill: parent; anchors.margins: -18; onClicked: root.probe(14) }
+                }
+            }
+            Rectangle {
+                x: 0; y: 680; width: parent.width; height: 82; radius: 24; color: surface
+                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 27; color: "white"; text: "FPS" }
+                Row {
+                    anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                    Repeater {
+                        model: [30,45]
+                        Rectangle {
+                            width: 96; height: 60; radius: 16
+                            color: frameRate===modelData ? "#444449" : fpsTap.pressed ? "#303034" : "#29292d"
+                            Text { anchors.centerIn: parent; font.pixelSize: 22; font.bold: frameRate===modelData; color: "white"; text: modelData }
+                            MouseArea { id: fpsTap; anchors.fill: parent; onClicked: root.probe(17+index) }
+                        }
+                    }
+                }
+            }
+            Text {
+                x: 22; y: 770; width: parent.width-44; font.pixelSize: 19; color: settingsError ? warning : secondary
+                text: settingsError ? "Could not save settings. Check available storage." : "Applies to Apple Maps and Google Maps on the next connection."
             }
             Text {
                 x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; width: parent.width-44
@@ -386,8 +464,8 @@ Item {
                     return slots[id];
                 }
                 function tell(id,px,py,bits) {
-                    var x=Math.max(0,Math.min(747,Math.floor(px*748/width))), y=Math.max(0,Math.min(855,Math.floor(py*856/height)));
-                    root.probe(0x1000000+x+y*1024+bits*0x100000+pick(id)*0x800000);
+                    var x=Math.max(0,Math.min(root.screenWidth-1,Math.floor(px*root.screenWidth/width))), y=Math.max(0,Math.min(root.screenHeight-1,Math.floor(py*root.screenHeight/height)));
+                    root.probe(0x2000000+x+y*2048+bits*0x400000+pick(id)*0x1000000);
                 }
                 onPressed: { for(var i=0;i<touchPoints.length;i++) tell(touchPoints[i].pointId,touchPoints[i].x,touchPoints[i].y,1) }
                 onUpdated: { for(var i=0;i<touchPoints.length;i++) tell(touchPoints[i].pointId,touchPoints[i].x,touchPoints[i].y,3) }

@@ -20,6 +20,8 @@ static bool refuse,silent; static int first0;
 #include <fstream>
 #include <iterator>
 using Bytes=std::vector<unsigned char>;
+void *ihu_alloc(size_t n) { return calloc(1,n); }
+void ihu_free(void *p) { free(p); }
 static std::recursive_mutex m; static std::string said,dir; static thread_local DWORD last; static std::map<std::wstring,Bytes> disk; static const std::wstring Data=L"\\HDD3\\Qt\\0x000000E9\\data\\";
 static const auto zero=std::chrono::steady_clock::now(); enum { Fast=10 };
 DWORD GetTickCount() { return 1000+(DWORD)(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-zero).count()*Fast/1000); }
@@ -107,6 +109,10 @@ int main(int c,char **v) {
       // Already read, but not on the stick yet
       disk[O1+L"navi_main.dll"+E]=Bytes(16384,5); disk.erase(L1+L"navi_main.dll"+E); go(); assert(libraries::kept==3 && disk[L1+L"navi_main.dll"+E]==Bytes(16384,5)); puts(said.substr(said.find("[libraries]")).c_str()); for(auto &t:workers) if(t.joinable()) t.join(); }
     puts("OK"); return 0; }
+    disk[Data+L"settings.bin"]=Bytes{1,2,0,0,1};
+    const auto legacy=preferences::load(L"\\HDD3\\Qt\\0x000000E9\\");
+    assert(legacy.scale==150 && legacy.fps==preferences::FPS30 && legacy.showCompass);
+    disk[Data+L"settings.bin"]=Bytes{2,2,0,0,1,45};
     refuse=c>1 && !strcmp(v[1],"no"); silent=c>1 && !strcmp(v[1],"silent");
     if(c>1 && !strcmp(v[1],"air")) {
         // The other program reads where we listen; the phone comes to that door, over IPv4. But only once the radio
@@ -121,14 +127,14 @@ int main(int c,char **v) {
               unsigned long long m=0; for(int i=0;i<6;i++) m=m<<8|a.number[i]; assert(!asked.find("GET /ctrl-int/1/connect HTTP/1.1\r\nHost: 127.0.0.1:"+std::to_string(door)+"\r\n") && asked.find("AirPlay-Receiver-Device-ID: "+std::to_string(m)+"\r\n")!=asked.npos); }
             Sleep(1000); assert(shared::area->status.phone && !shared::area->status.asked && (shared::area->blue.far&6)==6);
             int s=socket(AF_INET,SOCK_STREAM,0); sockaddr_in i={}; i.sin_family=AF_INET; i.sin_port=htons(a.port); i.sin_addr.s_addr=htonl(INADDR_LOOPBACK); assert(!connect(s,(sockaddr*)&i,16)); std::string r="POST /auth-setup RTSP/1.0\r\nCSeq: 1\r\nContent-Length: 33\r\n\r\n"; r.append((char*)keys,33); send(s,r.data(),r.size(),0); char b[4000]; usleep(300000); proof=(size_t)recv(s,b,4000,0); close(s); Sleep(1000); shared::area->stop=1; });
-        assert(!ihu_main()); p.join(); puts(said.c_str()); const check::Status s=shared::area->status;
+        assert(!ihu_main()); p.join(); assert(session::Width==1122 && session::Height==1284 && session::frameRate==45 && !session::showManeuvers && session::speedLimit==preferences::SpeedOff && session::showCompass && hw::motion.frameRate.get()==45); puts(said.c_str()); const check::Status s=shared::area->status;
         std::vector<std::string> want; auto let=[&](const char *w,int first,int n) { for(int i=0;i<n;i++) want.push_back(w+std::to_string(first+i)); };
         let("let in4 6 own ",first0,4); let("let in4 17 own ",first0+4,8); let("let out4 17 own ",first0+4,8); let("let out4 6 own ",52280,16); want.insert(want.end(),{"let in4 17 own 52296","let out4 17 own 52296","let out4 1 own 8"}); want.insert(want.end(),{"stop in6 6 own 7000","stop in4 6 own 7000"}); assert(rules==want);
         assert(s.step==check::StepDone && !s.problem && s.wall==1 && s.joined==1 && s.asked==200 && s.chip==1 && proof>1068 && !refs && !wallOpen && asks>20 && said.find("the phone is .1, port")!=said.npos); puts("OK"); return 0;
     }
     signal(SIGPIPE,SIG_IGN); certificate=Bytes(908,0x30); phoneDoor=socket(AF_INET6,SOCK_STREAM,0); sockaddr_in6 a={}; a.sin6_family=AF_INET6; a.sin6_addr=in6addr_loopback; assert(!bind(phoneDoor,(sockaddr*)&a,28) && !listen(phoneDoor,3)); socklen_t k=28; getsockname(phoneDoor,(sockaddr*)&a,&k); phonePort=ntohs(a.sin6_port);
     disk[Data+L"odbiornik.txt"]=Bytes(5,1); disk[Data+L"odbiornik-1.txt"]=Bytes(6,1); disk[Data+L"odbiornik-3.txt"]=Bytes(7,1);
-    std::thread stopper([]{ Sleep(silent?100000:40000); while(!shared::area) Sleep(10); shared::area->stop=1; }); std::thread p(phoneThread); assert(!ihu_main()); stopper.join(); if(silent) p.detach(); else p.join(); puts(said.c_str()); check::Status s=shared::area->status;
+    std::thread stopper([]{ Sleep(silent?100000:40000); while(!shared::area) Sleep(10); shared::area->stop=1; }); std::thread p(phoneThread); assert(!ihu_main()); stopper.join(); if(silent) p.detach(); else p.join(); assert(session::Width==1122 && session::Height==1284 && session::frameRate==45 && !session::showManeuvers && session::speedLimit==preferences::SpeedOff && session::showCompass && hw::motion.frameRate.get()==45); puts(said.c_str()); check::Status s=shared::area->status;
     
     assert(said.find("our receiver, card 10000007, port 7000: deviceid features=0x1,0x2 secret srcvers=280.33.12.2")!=said.npos && said.find("the other receiver")!=said.npos && said.find("0C:0D")==said.npos && said.find("rivate")==said.npos && !memcmp(finder::factory,"\xaa\xbb\x0c\x0d\x0e\x0f",6));
     assert(disk[Data+L"odbiornik-1.txt"].size()==5 && disk[Data+L"odbiornik-2.txt"].size()==6 && !disk.count(L"\\none") && disk.count(Data+L"odbiornik-3.txt")==0);

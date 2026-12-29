@@ -14,6 +14,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifndef __stdcall
+#define __stdcall
+#endif
 using DWORD=unsigned; using WORD=unsigned short; using BYTE=unsigned char; using BOOL=int; using LONG=int; using HANDLE=void*;
 enum { FALSE=0,TRUE=1 };
 #define INVALID_HANDLE_VALUE ((HANDLE)~(size_t)0)
@@ -29,3 +32,4 @@ DWORD WaitForSingleObject(HANDLE,DWORD); HANDLE CreateThread(void*,DWORD,DWORD(*
 DWORD GetModuleFileNameW(HANDLE,wchar_t*,DWORD);
 LONG RegOpenKeyExW(HANDLE,const wchar_t*,DWORD,DWORD,HANDLE*); LONG RegQueryValueExW(HANDLE,const wchar_t*,DWORD*,DWORD*,void*,DWORD*); LONG RegCloseKey(HANDLE);
 int wsprintfW(wchar_t*,const wchar_t*,...); void ihu_log(const wchar_t*,...); void ihu_log_to_file(const wchar_t*); void ihu_log_end(); extern wchar_t *ihu_cmdline;
+void *ihu_alloc(size_t); void ihu_free(void*);

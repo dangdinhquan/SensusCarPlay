@@ -19,6 +19,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "export.h"
 #include "wipe.h"
 #include "boot.h"
+#include "preferences.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 #include "voice.h"
 #include "libraries.h"
@@ -197,6 +198,7 @@ public:
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
+  preferences::Values prefs=preferences::defaults();
   // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
   unsigned fullSeen=0; DWORD fullAgain=0; bool phone=false;
   // "Start with the car". The radio opens an app that was in the fourth tile by itself, and it listens then, too. A receiver
@@ -225,8 +227,23 @@ public:
   }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
-    if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
+    if(what>=0x2000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0x1ffffff); return; }
     if(libraries::state==libraries::Working) return;
+    if(what>=11 && what<=18) {
+      preferences::Values next=prefs;
+      if(what<14) next.scale=what==11 ? 100 : what==12 ? 120 : 150;
+      else if(what==14) next.showManeuvers=!next.showManeuvers;
+      else if(what==15) next.speedLimit=next.speedLimit==preferences::SpeedOff ? preferences::SpeedOn : preferences::SpeedOff;
+      else if(what==16) next.showCompass=!next.showCompass;
+      else next.fps=what==17 ? preferences::FPS30 : preferences::FPS45;
+      if(!preferences::save(g_base,next)) { ihu_log(L"[settings] could not save settings, error %u",GetLastError()); set("settingsError",1); return; }
+      prefs=next;
+      set("carplaySize",(int)prefs.scale); set("screenWidth",(int)preferences::width(prefs)); set("screenHeight",(int)preferences::height(prefs));
+      set("showManeuvers",prefs.showManeuvers); set("showSpeedLimit",prefs.speedLimit!=preferences::SpeedOff);
+      set("showCompass",prefs.showCompass); set("frameRate",(int)prefs.fps); set("settingsError",0);
+      ihu_log(L"[settings] CarPlay %u%%, %u FPS, DIM turn card %s, speed limit %u, compass %u",prefs.scale,prefs.fps,prefs.showManeuvers ? L"on" : L"off",prefs.speedLimit,prefs.showCompass);
+      return;
+    }
     if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
     if(what==7 || what==8) {
       const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
@@ -268,6 +285,8 @@ public:
     set("wiped",0); blue=0; set("blue",0);
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
+    hw::motion.maxWidth.put(preferences::width(prefs)); hw::motion.maxHeight.put(preferences::height(prefs));
+    hw::motion.frameRate.put(prefs.fps);
     if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
     shared::area->status=check::Status{};
     memset(&shared::area->blue,0,sizeof shared::area->blue); memset(&shared::area->air,0,sizeof shared::area->air); blueBeat=0;
@@ -288,6 +307,13 @@ public:
   }
   void begin() {
     set("nativeHost",1);
+    prefs=preferences::load(g_base);
+    hw::motion.maxWidth.put(preferences::width(prefs)); hw::motion.maxHeight.put(preferences::height(prefs));
+    hw::motion.frameRate.put(prefs.fps);
+    set("carplaySize",(int)prefs.scale); set("screenWidth",(int)preferences::width(prefs)); set("screenHeight",(int)preferences::height(prefs));
+    set("showManeuvers",prefs.showManeuvers);
+    set("showSpeedLimit",prefs.speedLimit!=preferences::SpeedOff); set("showCompass",prefs.showCompass);
+    set("frameRate",(int)prefs.fps);
     voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();

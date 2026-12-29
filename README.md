@@ -4,6 +4,8 @@ An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre 
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
+Settings let you choose a 748×856, 898×1028, or 1122×1284 CarPlay stream at 30 or 45 FPS, and control the DIM turn card, speed limit, and compass for Apple Maps and Google Maps. Display settings apply on the next connection.
+
 ## 1.0.14-beta • Two fingers on the map, and a try at wireless
 
 CarPlay over the cable works as in 1.0.13.

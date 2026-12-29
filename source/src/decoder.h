@@ -35,15 +35,27 @@ static Counter state,fault,phase;
 struct Rect { int x,y,w,h; };
 // The decoder's thread and the one that draws exchange one tightly packed NV12 picture.
 struct Motion {
-    enum : U { Width=768,Height=1024 };
+    enum : U { Width=1122,Height=1284 };
     U vw,vh;                                              // changed only while nothing is drawn
+    Counter maxWidth,maxHeight;
+    Counter frameRate;
     Counter active,takes,ready,decoded,drawn,skipped,sent;    // takes: somebody draws
     Counter available[2][32];
     Buffer *slots[2][32];
-    alignas(8) Byte pixels[Width*Height*3/2];
+    Byte *pixels;
+    U capacity;
     void returned(U port,Buffer *b) { for(U i=0;i<32;i++) if(slots[port][i]==b) { available[port][i].put(1); return; } }
+    bool reserve(U w,U h) {
+        if(w>Width || h>Height) return false;
+        const U need=w*h*3/2;
+        if(capacity==need && pixels) return true;
+        if(pixels) ihu_free(pixels);
+        pixels=static_cast<Byte*>(ihu_alloc(need));
+        capacity=pixels ? need : 0;
+        return pixels!=0;
+    }
     bool copy(Buffer *b,U stride,U rows) {
-        if(!b->data || stride<vw || rows<vh || stride>4096 || rows>4096 || b->offset>b->capacity || b->length>b->capacity-b->offset || b->length<stride*(rows+vh/2)) return false;
+        if(!pixels || !b->data || stride<vw || rows<vh || stride>4096 || rows>4096 || b->offset>b->capacity || b->length>b->capacity-b->offset || b->length<stride*(rows+vh/2)) return false;
         const Byte *src=b->data+b->offset;
         for(U i=0;i<vh*3/2;i++) {
             const Byte *row=src+stride*(i<vh?i:rows+i-vh);
@@ -56,6 +68,10 @@ struct Motion {
     }
 };
 static Motion motion;
+static unsigned long long frameTimestamp(U frame) {
+    const U fps=motion.frameRate.get()==45 ? 45 : 30;
+    return (unsigned long long)frame*1000000u/fps;
+}
 // Where the pictures come from. peek: the next one or null; w and h when it says its size,
 // begin when the decoder is to start with it. want: a picture that needs no other, please.
 struct Source { bool (*over)(); bool (*paused)(); const Byte *(*peek)(U &n,U &w,U &h,bool begin); void (*pop)(); void (*want)(); };
@@ -113,7 +129,8 @@ static U play(Component *c,U port[][24]) {
             if(n>b->capacity) n=b->capacity&~3u;
             if((U)(size_t)(unit+at)&3) memcpy(b->data,unit+at,n); else copyAligned(b->data,unit+at,n);
             at+=n;
-            b->length=n; b->offset=b->ticks=0; b->timeLo=sent*16667u; b->timeHi=0;
+            const unsigned long long timestamp=frameTimestamp(sent);
+            b->length=n; b->offset=b->ticks=0; b->timeLo=(U)timestamp; b->timeHi=(U)(timestamp>>32);
             b->flags=at<size ? 0 : 0x10;
             if((err=c->submit(c,b))) return err;
             if(at==size) { at=0; unit=0; source.pop(); motion.sent.put(motion.sent.get()+1); if(!sent++) first=GetTickCount(); }
@@ -207,10 +224,12 @@ static DWORD run(void*) {
         U n=0,w=0,h=0;
         const Byte *unit=source.peek(n,w,h,true);
         if(!unit || !w) { if(unit) source.pop(); source.want(); Sleep(4); continue; }
-        if(w<16 || h<16 || w>Motion::Width || h>Motion::Height || (w|h)&1) { ihu_log(L"[decoder] size %u x %u is not for us",w,h); code=139; break; }
+        const U maxW=motion.maxWidth.get(),maxH=motion.maxHeight.get();
+        if(w<16 || h<16 || w>(maxW ? maxW : Motion::Width) || h>(maxH ? maxH : Motion::Height) || (w|h)&1) { ihu_log(L"[decoder] size %u x %u is not for us",w,h); code=139; break; }
         // Whoever still reads the last picture is done well within this time.
         for(U i=0;i<20 && motion.takes.get() && motion.ready.get();i++) Sleep(10);
         motion.ready.put(0);
+        if(!motion.reserve(w,h)) { ihu_log(L"[decoder] no memory for %u x %u",w,h); code=141; break; }
         motion.vw=w; motion.vh=h;
         const U before=motion.decoded.get();
         ihu_log(L"[decoder] starts, %u x %u",w,h);

@@ -22,9 +22,22 @@ static unsigned heard;                                    // when the phone last
 static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0002";
 // What the phone draws for the driver display is left to the phone: Google Maps brings its own
 // picture there, Apple Maps the map with the route (both seen in the car).
-static const char MapUrl[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user";
 static const char ListType[]="application/x-apple-binary-plist";
-enum : unsigned { Width=748, Height=856, MapWidth=640, MapHeight=480 };
+static unsigned Width=748,Height=856;
+static unsigned frameRate=30;
+static bool showManeuvers=true;
+static unsigned speedLimit=2;
+static bool showCompass=false;
+static void setDisplaySize(unsigned wide,unsigned high) { Width=wide; Height=high; }
+static void setFrameRate(unsigned fps) { frameRate=fps; }
+static const char *mapUrl() {
+    static char url[160];
+    static const char *const speed[]={"no","yes","user"};
+    if(showManeuvers) sprintf(url,"maps:/car/instrumentcluster?showCompass=%s&showETA=yes&showSpeedLimit=%s",showCompass ? "yes" : "no",speed[speedLimit]);
+    else sprintf(url,"maps:/car/instrumentcluster/map?showETA=yes&maneuverLayout=no&showSpeedLimit=%s&showCompass=%s",speed[speedLimit],showCompass ? "yes" : "no");
+    return url;
+}
+enum : unsigned { MapWidth=640, MapHeight=480 };
 static bool openDoors() {
     for(unsigned base=52100;base<52200;base+=20) {
         unsigned i=0;
@@ -216,7 +229,7 @@ static Node *area(unsigned x,unsigned y,unsigned wide,unsigned high) {
 static void display(Node *to,bool map) {
     Node *d=w.add(to,w.dict());
     const unsigned wide=map?MapWidth:Width,high=map?MapHeight:Height;
-    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",30u);
+    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",frameRate);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
     w.set(d,"widthPhysical",map?110u:129u); w.set(d,"heightPhysical",map?83u:148u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
@@ -230,12 +243,19 @@ static void display(Node *to,bool map) {
     w.set(v,"viewAreaTransitionControl",w.truth(false)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     w.add(w.set(d,"viewAreas",w.array()),v);
     w.set(d,"initialViewArea",0u);
-    if(map) w.set(d,"initialURL",MapUrl);
+    if(map) w.set(d,"initialURL",mapUrl());
 }
-#define FINGER 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
-    0x05,0x01,0x26,Width&255,Width>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
-static const u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER,FINGER,0xc0};
-#undef FINGER
+static u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,
+    0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03,
+    0x05,0x01,0x26,0,0,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,0,0,0x09,0x31,0x81,0x02,0xc0,
+    0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03,
+    0x05,0x01,0x26,0,0,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,0,0,0x09,0x31,0x81,0x02,0xc0,0xc0};
+static void sizeTouch() {
+    for(unsigned i=0;i+4<sizeof Touch;i++) if(Touch[i]==0x26 && Touch[i+3]==0x09 && (Touch[i+4]==0x30 || Touch[i+4]==0x31)) {
+        const unsigned n=Touch[i+4]==0x30 ? Width : Height;
+        Touch[i+1]=(u8)n; Touch[i+2]=(u8)(n>>8);
+    }
+}
 static const u8 Media[]={0x05,0x0c,0x09,0x01,0xa1,0x01,0x15,0x00,0x25,0x06,0x05,0x0c,0x0a,0x00,0x00,0x0a,0xb0,0x00,0x0a,0xb1,0x00,0x0a,0xcd,0x00,0x0a,0xb5,0x00,0x0a,0xb6,0x00,0x0a,0x9e,
     0x02,0x75,0x08,0x95,0x01,0x81,0x00,0xc0};
 static void device(Node *to,const char *id,const char *name,const u8 *d,unsigned n) {
@@ -279,6 +299,7 @@ static unsigned info() {
     a=w.set(r,"displays",w.array());
     display(a,false); display(a,true);
     a=w.set(r,"hidDevices",w.array());
+    sizeTouch();
     device(a,"2a2a2a2a","Touchscreen",Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
     // The car's icon among the apps on the phone's screen. A touch on it comes as "requestUI" (home.h)
     w.set(r,"oemIconVisible",w.truth(true)); w.set(r,"oemIconLabel",Name);
@@ -376,8 +397,8 @@ static bool hid(const char *id,const u8 *report,unsigned size) {
 static struct { unsigned x,y; bool down; } contact[2];
 static bool twoLogged;
 static bool finger(unsigned v) {
-    const unsigned id=v>>23&1;
-    contact[id].x=v&1023; contact[id].y=v>>10&1023; contact[id].down=(v>>20&1)!=0;
+    const unsigned id=v>>24&1;
+    contact[id].x=v&2047; contact[id].y=v>>11&2047; contact[id].down=(v>>22&1)!=0;
     if(contact[1].down && !twoLogged) { twoLogged=true; ihu_log(L"[events] two fingers go to the phone"); }
     const u8 report[12]={0,(u8)(contact[0].down?1:0),(u8)contact[0].x,(u8)(contact[0].x>>8),(u8)contact[0].y,(u8)(contact[0].y>>8),
         1,(u8)(contact[1].down?1:0),(u8)contact[1].x,(u8)(contact[1].x>>8),(u8)contact[1].y,(u8)(contact[1].y>>8)};
@@ -436,7 +457,7 @@ static void fingers() {
     while(fingersDone!=to) {
         const unsigned v=shared::area->finger[fingersDone++%64];
         // Of a row of moves of the same finger only the last one counts.
-        if(fingersDone!=to && (v>>20&3)==3) { const unsigned next=shared::area->finger[fingersDone%64]; if((next>>20&3)==3 && (next>>23&1)==(v>>23&1)) continue; }
+        if(fingersDone!=to && (v>>22&3)==3) { const unsigned next=shared::area->finger[fingersDone%64]; if((next>>22&3)==3 && (next>>24&1)==(v>>24&1)) continue; }
         finger(v);
     }
 }
@@ -444,7 +465,7 @@ static unsigned mapAsked,mapTries,keyAt[2];
 static void askMap() {
     w.clear();
     Node *p=w.dict();
-    w.set(p,"uuid",MapId); w.set(p,"url",MapUrl);
+    w.set(p,"uuid",MapId); w.set(p,"url",mapUrl());
     const bool shown=command("showUI",p);
     const bool key=wholePicture(MapId);
     ihu_log(L"[events] asked for the driver display: %u %u",shown,key);

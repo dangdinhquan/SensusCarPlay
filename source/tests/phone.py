@@ -122,7 +122,12 @@ def stream(port, z, id, size, spoil=False):
         if i == 2: b += head(0, 2)
     for i in range(0, len(b), 1500): s.sendall(b[i:i+1500])
     return s, len(pics)
-prog = subprocess.Popen([host, work+'/data', '60'], stdout=subprocess.PIPE, text=True)
+scale = int(os.environ.get('CARPLAY_SIZE', '100'))
+show_maneuvers = os.environ.get('HIDE_MANEUVERS', '0') != '1'
+speed_limit = int(os.environ.get('SHOW_SPEED_LIMIT', '2'))
+show_compass = os.environ.get('SHOW_COMPASS', '0') == '1'
+fps = int(os.environ.get('CARPLAY_FPS', '30'))
+prog = subprocess.Popen([host, work+'/data', '60', str(scale), str(int(show_maneuvers)), str(speed_limit), str(int(show_compass)), str(fps)], stdout=subprocess.PIPE, text=True)
 try:
     port = 0
     while not port:
@@ -137,8 +142,14 @@ try:
     l = Line(port); info = l.ask('GET', '/info', {'qualifier': ['txtAirPlay']}); auth(l); z = verify(l, car); info2 = l.ask('GET', '/info'); assert info == info2
     d = {x['type']: x for x in info['displays']}
     a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a
-    assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (748, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
+    dimensions = (((748*scale+100)//200)*2, ((856*scale+100)//200)*2)
+    map_url = ('maps:/car/instrumentcluster?showCompass='+('yes' if show_compass else 'no')+'&showETA=yes&showSpeedLimit='+('user' if speed_limit==2 else 'yes' if speed_limit else 'no') if show_maneuvers else
+               'maps:/car/instrumentcluster/map?showETA=yes&maneuverLayout=no&showSpeedLimit='+('user' if speed_limit==2 else 'yes' if speed_limit else 'no')+'&showCompass='+('yes' if show_compass else 'no'))
+    assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (*dimensions, 640, 480) and d[110]['maxFPS'] == fps and d[111]['maxFPS'] == fps and d[111]['initialURL'] == map_url
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
+    descriptor = info['hidDevices'][0]['hidDescriptor']
+    assert descriptor.count(b'\x26'+struct.pack('<H',dimensions[0])+b'\x09\x30') == 2
+    assert descriptor.count(b'\x26'+struct.pack('<H',dimensions[1])+b'\x09\x31') == 2
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'SensusCarPlay' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)
     t = socket.socket(KIND, socket.SOCK_DGRAM); t.bind((HOME, 0)); t.settimeout(5)
@@ -156,9 +167,9 @@ try:
     m = l.ask('SETUP', '/1', {'streams': [{'type': 110, 'streamConnectionID': big}]})['streams'][0]
     l.ask('RECORD', '/1')
     said = [e.message() for _ in range(2)]; assert all(x[0] == 'POST /command RTSP/1.0' for x in said)
-    said = [plistlib.loads(x[2]) for x in said]; assert [x['type'] for x in said] == ['showUI', 'forceKeyFrame'] and said[0]['params'] == {'uuid': d[111]['uuid'], 'url': 'maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user'} and d[111]['initialURL'] == said[0]['params']['url']
+    said = [plistlib.loads(x[2]) for x in said]; assert [x['type'] for x in said] == ['showUI', 'forceKeyFrame'] and said[0]['params'] == {'uuid': d[111]['uuid'], 'url': map_url} and d[111]['initialURL'] == said[0]['params']['url']
     e.send(b'RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: 0\r\n\r\nRTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n'); e.ask('POST', '/command', {'type': 'x'})
-    s1, n1 = stream(m['dataPort'], z, big, '748x856')
+    s1, n1 = stream(m['dataPort'], z, big, f'{dimensions[0]}x{dimensions[1]}')
     said = []
     while len(said) < 12: said.append(plistlib.loads(e.message()[2]))
     at = lambda b: (b[1], b[2] | b[3] << 8, b[4] | b[5] << 8)
@@ -205,11 +216,11 @@ finally:
     time.sleep(.2); open(work+'/data/stop', 'w').close(); out = prog.communicate(timeout=20)[0]; print(out)
 assert prog.returncode == 0
 st = out.split('status ')[1]
-assert f'main {n1} 748x856 map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
+assert f'main {n1} {dimensions[0]}x{dimensions[1]} map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))
 assert p[:1408] == music(0)+music(1) and p[1408:2112] == (0,)*704 and p[2112:3520] == music(3)+music(4) and all(x in out for x in ('borrowed from the phone: 1', 'gets its sound back: 1', 'taken from the phone: 1', 'way 2: 1', 'of the sound: 2, for good 1'))
 assert 'Private' not in out and my_id.decode() not in out
-for f, want in (('map', f'640,480,{n2}'), ('main', f'748,856,{n1}')):
+for f, want in (('map', f'640,480,{n2}'), ('main', f'{dimensions[0]},{dimensions[1]},{n1}')):
     n = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames,width,height', '-of', 'csv=p=0', work+f'/data/{f}.h264']).decode().strip()
     assert n == want, (f, n, want)
 print('OK')
