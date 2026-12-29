@@ -36,7 +36,7 @@ static void screen() { while(alive) { if(!motion.takes.get() || !motion.ready.ge
 static void until(int n) { for(int i=0;i<4000 && shown!=n;i++) Sleep(1); assert(shown==n); }
 int main() {
     source={s_over,s_pause,s_peek,s_pop,s_want}; motion.maxWidth.put(800); motion.maxHeight.put(900); motion.takes.put(1);
-    motion.frameRate.put(30); assert(frameTimestamp(3)==100000);
+    motion.frameRate.put(30); assert(frameTimestamp(3)==99999);
     motion.frameRate.put(45); assert(frameTimestamp(3)==66666);
     std::thread e(engine),s(screen),d([]{ run(0); });
     put(9,40); for(int i=0;i<200 && !wants;i++) Sleep(1); Sleep(30); assert(wants && !opened);            // no beginning: left out, a whole picture asked for

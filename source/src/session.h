@@ -32,9 +32,17 @@ static void setDisplaySize(unsigned wide,unsigned high) { Width=wide; Height=hig
 static void setFrameRate(unsigned fps) { frameRate=fps; }
 static const char *mapUrl() {
     static char url[160];
+    char *at=url;
     static const char *const speed[]={"no","yes","user"};
-    if(showManeuvers) sprintf(url,"maps:/car/instrumentcluster?showCompass=%s&showETA=yes&showSpeedLimit=%s",showCompass ? "yes" : "no",speed[speedLimit]);
-    else sprintf(url,"maps:/car/instrumentcluster/map?showETA=yes&maneuverLayout=no&showSpeedLimit=%s&showCompass=%s",speed[speedLimit],showCompass ? "yes" : "no");
+    auto add=[&](const char *s) { while(*s) *at++=*s++; };
+    if(showManeuvers) {
+        add("maps:/car/instrumentcluster?showCompass="); add(showCompass ? "yes" : "no");
+        add("&showETA=yes&showSpeedLimit="); add(speed[speedLimit]);
+    } else {
+        add("maps:/car/instrumentcluster/map?showETA=yes&maneuverLayout=no&showSpeedLimit=");
+        add(speed[speedLimit]); add("&showCompass="); add(showCompass ? "yes" : "no");
+    }
+    *at=0;
     return url;
 }
 enum : unsigned { MapWidth=640, MapHeight=480 };

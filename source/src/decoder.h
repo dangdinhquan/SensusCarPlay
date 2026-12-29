@@ -68,9 +68,9 @@ struct Motion {
     }
 };
 static Motion motion;
-static unsigned long long frameTimestamp(U frame) {
+static U frameTimestamp(U frame) {
     const U fps=motion.frameRate.get()==45 ? 45 : 30;
-    return (unsigned long long)frame*1000000u/fps;
+    return frame*(fps==45 ? 22222u : 33333u);
 }
 // Where the pictures come from. peek: the next one or null; w and h when it says its size,
 // begin when the decoder is to start with it. want: a picture that needs no other, please.
@@ -129,8 +129,7 @@ static U play(Component *c,U port[][24]) {
             if(n>b->capacity) n=b->capacity&~3u;
             if((U)(size_t)(unit+at)&3) memcpy(b->data,unit+at,n); else copyAligned(b->data,unit+at,n);
             at+=n;
-            const unsigned long long timestamp=frameTimestamp(sent);
-            b->length=n; b->offset=b->ticks=0; b->timeLo=(U)timestamp; b->timeHi=(U)(timestamp>>32);
+            b->length=n; b->offset=b->ticks=0; b->timeLo=frameTimestamp(sent); b->timeHi=0;
             b->flags=at<size ? 0 : 0x10;
             if((err=c->submit(c,b))) return err;
             if(at==size) { at=0; unit=0; source.pop(); motion.sent.put(motion.sent.get()+1); if(!sent++) first=GetTickCount(); }
