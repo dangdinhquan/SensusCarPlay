@@ -12,7 +12,7 @@ from pathlib import Path
 
 app = json.loads(Path('spappstore.json').read_text(encoding='utf-8'))['apps'][0]
 version, package = app['version'], Path(app['url'])
-if not re.fullmatch(r'\d+\.\d+\.\d+(-[a-z0-9.]+)?', version):
+if not re.fullmatch(r'\d+\.\d+(?:\.\d+)?(-[a-z0-9.]+)?', version):
     sys.exit(f'unexpected version: {version!r}')
 if not re.fullmatch(r'packages/[\w.-]+\.zip', app['url']):
     sys.exit(f'unexpected package: {app["url"]!r}')

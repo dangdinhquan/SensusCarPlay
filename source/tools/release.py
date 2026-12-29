@@ -29,7 +29,7 @@ def text(name):
 def version():
     conf = text('app.conf')
     code = re.search(r'^Version\s*=\s*(\d+)', conf, re.M)
-    name = re.search(r'^VersionName\s*=\s*(\d+\.\d+\.\d+(?:-[a-z]+)?)\s*(?:;.*)?$', conf, re.M)
+    name = re.search(r'^VersionName\s*=\s*(\d+\.\d+(?:\.\d+)?(?:-[a-z]+)?)\s*(?:;.*)?$', conf, re.M)
     if not code or not name:
         sys.exit('app.conf: no Version or VersionName')
     return int(code[1]), name[1]
